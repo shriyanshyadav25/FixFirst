@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FixFirst: {{ scan.name }}</title>
+<style>
+  /* light-dark(day colour, night colour) follows the reader's device setting. */
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#f9f9f9, #0b0b0b);
+    --card: light-dark(#ffffff, #191919);
+    --ink: light-dark(#191919, #efefef);
+    --soft: light-dark(#666666, #9c9c9c);
+    --line: light-dark(#e7e7e7, #303030);
+    --now: #dc3c3d;
+    --soon: #fbb315;
+    --later: light-dark(#a3a3a3, #6f6f6f);
+  }
+  [data-theme=light] { color-scheme: light; }
+  [data-theme=dark] { color-scheme: dark; }
+  [hidden] { display: none !important; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1160px; margin: 0 auto; padding: 32px 20px 56px; }
+  h1 { margin: 4px 0 0; font-size: 2rem; line-height: 1.2; }
+  h2 { margin: 0 0 8px; font-size: 1.25rem; }
+  p { margin: 8px 0; }
+  a { color: inherit; text-underline-offset: 3px; }
+  .soft { color: var(--soft); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .text { max-width: 70ch; }
+
+  /* The four numbers at the top */
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 24px 0; }
+  .tile { padding: 14px 16px; display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+  .tile dt { color: var(--soft); font-size: .9rem; }
+  .tile dd { margin: 0; font-size: 1.75rem; font-weight: 600; line-height: 1.3; }
+
+  /* The same shape and colour mean the same group everywhere on the page */
+  .mark { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--later); }
+  .mark.soon { background: var(--soon); }
+  .mark.now { background: var(--now); border-radius: 2px; rotate: 45deg; }
+
+  /* Filters */
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .filters label { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: 20px; cursor: pointer; }
+  .filters label:has(:checked) { background: var(--ink); border-color: var(--ink); color: var(--card); font-weight: 600; }
+  .filters label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .filters input[type=radio] { position: absolute; opacity: 0; }
+  .filters input[type=search] { flex: 1 1 200px; min-height: 40px; padding: 0 14px; font: inherit;
+    color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 20px; }
+
+  /* The list */
+  table { width: 100%; border-collapse: collapse; }
+  th { padding: 12px 10px; color: var(--soft); font-size: .85rem; font-weight: 600; text-align: left; }
+  td { padding: 14px 10px; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+  th:first-child, td:first-child { padding-left: 16px; }
+  th:last-child, td:last-child { padding-right: 16px; }
+  .number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .big { font-size: 1.15rem; font-weight: 600; }
+  .label { display: flex; align-items: center; gap: 8px; font-size: .85rem; white-space: nowrap; }
+  td p { margin: 0 0 4px; }
+  details { font-size: .9rem; }
+  summary { cursor: pointer; }
+  details ul { margin: 4px 0; padding-left: 18px; }
+  .message { padding: 16px; margin: 0; }
+
+  /* The chart */
+  .panel { margin-top: 24px; padding: 20px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 16px 0; }
+  .axis { margin: 0; color: var(--soft); font-size: .85rem; }
+  .plot { position: relative; height: 320px; margin: 14px 14px 34px 50px; }
+  .plot .y { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+  .plot .y span { position: absolute; right: 100%; top: -.75em; padding-right: 8px; }
+  .plot .x { position: absolute; top: 100%; translate: -50% 8px; }
+  .plot .mark { position: absolute; translate: -50% -50%; width: 8px; height: 8px; box-shadow: 0 0 0 1px var(--card); }
+  .plot .mark.soon { width: 11px; height: 11px; }
+  .plot .mark.now { width: 13px; height: 13px; box-shadow: 0 0 0 2px var(--card); }
+  .plot .mark.chosen { outline: 2px solid var(--ink); outline-offset: 2px; z-index: 1; }
+  .tip { position: absolute; z-index: 2; width: max-content; max-width: 220px; margin: 0; padding: 8px 12px;
+    border-radius: 8px; background: var(--ink); color: var(--card); font-size: .85rem; pointer-events: none;
+    white-space: pre-line; }
+
+  /* The model's test result */
+  .bars { display: grid; grid-template-columns: max-content 1fr; gap: 10px 14px; align-items: center; max-width: 70ch; margin: 16px 0; }
+  .bars dt { font-size: .9rem; }
+  .bars dd { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
+  .bars i { height: 16px; border-radius: 0 4px 4px 0; background: var(--later); }
+  .bars .ours { background: var(--ink); }
+
+  /* On a phone, show each flaw as a block instead of a table row */
+  @media (max-width: 800px) {
+    h1 { font-size: 1.6rem; }
+    .tiles { grid-template-columns: 1fr 1fr; }
+    table, tbody, td { display: block; }
+    thead { display: none; }
+    tr { display: grid; grid-template-columns: 32px 1fr 1fr; gap: 10px 0; padding: 16px; border-top: 1px solid var(--line); }
+    tr:first-child { border-top: 0; }
+    td, td:first-child, td:last-child { grid-column: 2 / -1; padding: 0; border: 0; }
+    td:first-child { grid-column: 1; }
+    td:nth-child(5) { grid-column: 2; }
+    td:nth-child(6) { grid-column: 3; }
+    td[data-name]::before { content: attr(data-name); display: block; color: var(--soft); font-size: .85rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <p class="soft">FixFirst report for {{ scan.name }}{% if scan.date %}, scanned {{ scan.date|date }}{% endif %}</p>
+  {% if counts.now %}
+  <h1>Fix {{ "this flaw" if counts.now == 1 else "these %d flaws"|format(counts.now) }} first</h1>
+  {% if urgent_packages|length <= 5 %}
+  <p>{{ "It's" if counts.now == 1 else "They're all" }} in
+    {{- " one package" if urgent_packages|length == 1 else " %d packages"|format(urgent_packages|length) }}:
+    {{ urgent_packages|in_words }}.</p>
+  {% endif %}
+  {% elif flaws %}
+  <h1>Nothing reached the "Fix now" level</h1>
+  <p>There are still {{ flaws|length }} known flaws below, most urgent first.</p>
+  {% else %}
+  <h1>The scanner found no known flaws</h1>
+  <p>New flaws are found every day, so scan again regularly.</p>
+  {% endif %}
+</header>
+
+{% if flaws %}
+<dl class="tiles">
+  <div class="tile card"><dt>warnings from the scanner</dt><dd>{{ "{:,}".format(scan.warnings) }}</dd></div>
+  <div class="tile card"><dt>different flaws, without repeats</dt><dd>{{ "{:,}".format(flaws|length) }}</dd></div>
+  <div class="tile card"><dt>to fix now</dt><dd>{{ counts.now }}</dd></div>
+  <div class="tile card"><dt>already used by hackers</dt><dd>{{ flaws|selectattr("chance_from", "equalto", "real attacks")|list|length }}</dd></div>
+</dl>
+
+<section class="card" aria-label="List of flaws">
+  <div class="filters">
+    {% set first = "now" if counts.now else "soon" if counts.soon else "later" %}
+    {% for group, name in groups.items() %}
+    <label><input type="radio" name="group" value="{{ group }}" {{ "checked" if group == first }}><i class="mark {{ group }}"></i>{{ name }} {{ counts[group] }}</label>
+    {% endfor %}
+    <label><input type="radio" name="group" value="all">All {{ flaws|length }}</label>
+    <input type="search" placeholder="Search package, ID or words" aria-label="Search the list">
+  </div>
+  <table>
+    <thead>
+      <tr><th>#</th><th style="width: 30%">Flaw</th><th style="width: 28%">Why it's here</th><th>What to do</th><th>Risk out of 100</th><th>Place by severity alone</th></tr>
+    </thead>
+    <tbody>
+      {% for flaw in flaws %}
+      <tr data-group="{{ flaw.group }}">
+        <td class="number big">{{ flaw.rank }}</td>
+        <td>
+          <p><strong>{{ flaw.title }}</strong></p>
+          <p class="soft">{% if flaw.link %}<a href="{{ flaw.link }}">{{ flaw.id }}</a>{% else %}{{ flaw.id }}{% endif %} in {{ flaw.package }}</p>
+        </td>
+        <td data-name="Why it's here">{{ flaw.reasons|join(" ") }}</td>
+        <td data-name="What to do">
+          {% if flaw.fixed %}<p>Update {{ flaw.package }}. Fixed in {{ flaw.fixed }}.</p>
+          {% else %}<p>No fixed version yet. Check the link for other ways to stay safe.</p>{% endif %}
+          <details>
+            <summary>Found in {{ flaw.places|length }} {{ "place" if flaw.places|length == 1 else "places" }}</summary>
+            <ul>{% for place in flaw.places %}<li>{{ place.file }} (version {{ place.installed }}){% if place.use == "used" %}: used in {{ place.used_at }}{% elif place.use == "not seen" %}: no direct use seen{% endif %}</li>{% endfor %}</ul>
+          </details>
+        </td>
+        <td class="number" data-name="Risk out of 100">
+          <span class="big">{{ flaw.risk|short }}</span>
+          <span class="label"><i class="mark {{ flaw.group }}"></i>{{ groups[flaw.group] }}</span>
+        </td>
+        <td class="number" data-name="Place by severity alone">#{{ flaw.severity_rank }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="message soft" id="nothing" hidden>Nothing here matches. Choose "All" to search every flaw.</p>
+</section>
+
+<section class="card panel">
+  <h2>Why not just sort by severity?</h2>
+  <p class="text">Severity says how bad an attack could be, not how likely it is.
+    {% if severe %}{{ severe|length }} {{ "flaw here scores" if severe|length == 1 else "flaws here score" }} 9 or more for damage. Of those, {{ severe|selectattr("group", "equalto", "now")|list|length or "none" }} reached "Fix now".{% endif %}
+    On this chart, the most urgent flaws are at the top right.</p>
+  <div class="legend">
+    {% for group, name in groups.items() %}<span class="label"><i class="mark {{ group }}"></i>{{ name }}</span>{% endfor %}
+  </div>
+  <p class="axis">Chance of attack in the next 30 days</p>
+  <div class="plot" role="img" aria-label="Chart of every flaw by possible damage and chance of attack. The list above has the same information.">
+    {% for label in ["100%", "10%", "1%", "0.1%", "0.01%"] %}<div class="y axis" style="top: {{ loop.index0 * 25 }}%"><span>{{ label }}</span></div>{% endfor %}
+    {% for number in [0, 2, 4, 6, 8, 10] %}<span class="x axis" style="left: {{ number * 10 }}%">{{ number }}</span>{% endfor %}
+    {% for flaw in flaws|reverse if flaw.chance_from != "average" %}
+    <i class="mark {{ flaw.group }}" style="{{ flaw|chart_position }}" data-tip="{{ flaw.id }} in {{ flaw.package }}
+{{ "Already used by hackers" if flaw.chance_from == "real attacks" else "Chance of attack: " ~ flaw.chance|percent }}
+Damage: {{ flaw.severity }} out of 10{% if flaw.use == "not seen" %}
+Your code doesn't seem to use it{% endif %}"></i>
+    {% endfor %}
+    <p class="tip" hidden></p>
+  </div>
+  <p class="axis">Possible damage, out of 10</p>
+  {% set unknown = flaws|selectattr("chance_from", "equalto", "average")|list|length %}
+  {% if unknown %}<p class="soft">{{ unknown }} {{ "flaw has" if unknown == 1 else "flaws have" }} no attack data, so {{ "it isn't" if unknown == 1 else "they aren't" }} on the chart. {{ "It is" if unknown == 1 else "They are" }} still in the list.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if results and flaws %}
+<section class="card panel">
+  <h2>Can our own model spot attacks early?</h2>
+  <p class="text">We trained a model on past attacks, then tested it on {{ results.attacks }} attacks from {{ results.test_year }} that it had never seen. This is how many were in the top 10% of each list <strong>before</strong> they were reported:</p>
+  <dl class="bars">
+    {% for name, label in [("Our model", "Our model"), ("EPSS", "EPSS estimate"), ("Severity only", "Severity only")] %}
+    {% set share = (100 * results.methods[name]["top 10%"])|round|int %}
+    <dt>{{ label }}</dt><dd><i class="{{ "ours" if name == "Our model" }}" style="width: {{ share * 0.8 }}%"></i>{{ share }}%</dd>
+    {% endfor %}
+  </dl>
+  <p class="text">Few of those attacks were on open-source packages like the ones here. So the model is a second opinion beside each flaw, and it doesn't change the order. Its opinions are from {{ results.scored_on|date }}.</p>
+</section>
+{% endif %}
+
+<section class="card panel">
+  <h2>How the score works</h2>
+  <p class="text"><strong>Risk = chance of attack × possible damage</strong></p>
+  <ul class="text">
+    <li><strong>Chance of attack</strong> is 100% if hackers have already used the flaw. Otherwise it's an estimate for the next 30 days.</li>
+    <li><strong>Possible damage</strong> is the flaw's published severity score out of 10.</li>
+    <li><strong>Fix now</strong> means a risk of {{ fix_now }} or more. <strong>Fix soon</strong> means {{ fix_soon }} to {{ fix_now }}. <strong>Fix later</strong> is anything lower.</li>
+    {% if uses["not seen"] %}<li><strong>Your code</strong> doesn't seem to use the package behind {{ uses["not seen"] }} of these {{ flaws|length }} flaws, so their risk was halved. It isn't zero, because another package may still need them.</li>{% endif %}
+  </ul>
+  <p class="text">{% if uses["not checked"] %}This report didn't check whether your code uses the affected packages. {% else %}Using a package doesn't prove that your code reaches the faulty part of it. {% endif %}A flaw lower down can still be attacked, so the list never hides anything.</p>
+  <p class="soft">Known attacks: <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV list</a>. Estimates: <a href="https://www.first.org/epss/">EPSS by FIRST.org</a>, {{ scores_date|date }}. Scanner: <a href="https://trivy.dev">Trivy</a>.</p>
+</section>
+
+</main>
+
+{% if flaws %}
+<script>
+  // Show only the rows that match the chosen group and the search words.
+  const rows = document.querySelectorAll("tbody tr");
+  const search = document.querySelector("input[type=search]");
+
+  function updateList() {
+    const group = document.querySelector("input[name=group]:checked").value;
+    const words = search.value.trim().toLowerCase();
+    let shown = 0;
+    for (const row of rows) {
+      const matches = (group === "all" || row.dataset.group === group) && row.textContent.toLowerCase().includes(words);
+      row.hidden = !matches;
+      if (matches) shown += 1;
+    }
+    document.querySelector("#nothing").hidden = shown > 0;
+  }
+  document.querySelector(".filters").addEventListener("input", updateList);
+  window.addEventListener("pageshow", updateList);
+
+  // Describe the dot nearest to the mouse or finger.
+  const plot = document.querySelector(".plot");
+  const tip = document.querySelector(".tip");
+  const dots = [...plot.querySelectorAll(".mark")];
+  let chosen = null;
+
+  function choose(dot) {
+    chosen?.classList.remove("chosen");
+    chosen = dot;
+    tip.hidden = !dot;
+    if (!dot) return;
+    dot.classList.add("chosen");
+    tip.textContent = dot.dataset.tip;
+    // Keep the box inside the chart.
+    const left = dot.offsetLeft + 14 + tip.offsetWidth > plot.offsetWidth ? dot.offsetLeft - 14 - tip.offsetWidth : dot.offsetLeft + 14;
+    tip.style.left = Math.max(0, left) + "px";
+    tip.style.top = Math.min(dot.offsetTop, plot.offsetHeight - tip.offsetHeight) + "px";
+  }
+  function findNearest(event) {
+    const box = plot.getBoundingClientRect();
+    const distance = (dot) => Math.hypot(dot.offsetLeft - (event.clientX - box.left), dot.offsetTop - (event.clientY - box.top));
+    const nearest = dots.reduce((best, dot) => (distance(dot) <= distance(best) ? dot : best), dots[0]);
+    choose(nearest && distance(nearest) < 24 ? nearest : null);
+  }
+  plot.addEventListener("pointermove", findNearest);
+  plot.addEventListener("pointerdown", findNearest);
+  // After a tap, a finger always "leaves" the screen, so only hide the description for a mouse.
+  plot.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") choose(null); });
+</script>
+{% endif %}
+</body>
+</html>

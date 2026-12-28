@@ -1,0 +1,4 @@
+These files hold only the import lines (and one package name in the settings) of PyGoat,
+at their original line numbers. FixFirst uses them to show which packages the app uses.
+
+PyGoat is by its contributors: https://github.com/adeyosemanputra/pygoat (MIT License).

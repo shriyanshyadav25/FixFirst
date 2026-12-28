@@ -1,0 +1,6 @@
+data/
+report.html
+.venv/
+__pycache__/
+.pytest_cache/
+NOTES.md
